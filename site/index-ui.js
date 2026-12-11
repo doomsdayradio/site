@@ -47,6 +47,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
 (function(){
   const player=document.querySelector('.radio-player');
   const logo=document.querySelector('.hero-logo');
+  const logoStage=logo?logo.closest('.hero-logo-stage'):null;
   const audio=document.getElementById('radio-stream');
   const toggle=document.getElementById('stream-toggle');
   const status=document.getElementById('stream-status');
@@ -147,6 +148,9 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   let tuningTimer=0;
   let tuningFadeTimer=0;
   let streamFade=1;
+  let snowCanvas=null;
+  let snowContext=null;
+  let snowFrame=0;
   let visualizerFrame=0;
   let isPlaying=false;
   let hasStarted=false;
@@ -337,6 +341,55 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     if(tuningNodes){
       tuningNodes.gain.gain.value=Math.min(0.12,target*0.18)*(1-streamFade);
     }
+    if(logoStage) logoStage.style.setProperty('--tuning-opacity',String(1-streamFade));
+  }
+
+  function resizeSnowCanvas(){
+    if(!snowCanvas || !logoStage) return;
+    const rect=logoStage.getBoundingClientRect();
+    snowCanvas.width=Math.max(1,Math.round(rect.width*0.5));
+    snowCanvas.height=Math.max(1,Math.round(rect.height*0.5));
+  }
+
+  function renderSnowFrame(){
+    if(!logoStage.classList.contains('is-tuning')) return;
+    const width=snowCanvas.width;
+    const height=snowCanvas.height;
+    const image=snowContext.createImageData(width,height);
+    const pixels=new Uint32Array(image.data.buffer);
+    for(let i=0;i<pixels.length;i++){
+      const value=Math.floor(Math.random()*256);
+      pixels[i]=(235<<24)|(value<<16)|(value<<8)|value;
+    }
+    if(Math.random()<0.45){
+      const start=Math.floor(Math.random()*height)*width;
+      const end=Math.min(pixels.length,start+(Math.floor(Math.random()*10)+2)*width);
+      const value=Math.random()<0.5?255:0;
+      pixels.fill((255<<24)|(value<<16)|(value<<8)|value,start,end);
+    }
+    snowContext.putImageData(image,0,0);
+    snowFrame=requestAnimationFrame(renderSnowFrame);
+  }
+
+  function startTuningVisual(){
+    if(!logoStage || prefersReducedMotion) return;
+    if(!snowCanvas){
+      const canvas=document.createElement('canvas');
+      const context=canvas.getContext('2d');
+      if(!context){
+        console.warn('Radio tuning visual unavailable: canvas context not supported');
+        return;
+      }
+      canvas.className='tuning-snow-canvas';
+      canvas.setAttribute('aria-hidden','true');
+      snowCanvas=canvas;
+      snowContext=context;
+      logoStage.appendChild(canvas);
+      window.addEventListener('resize',resizeSnowCanvas,{passive:true});
+    }
+    resizeSnowCanvas();
+    logoStage.classList.add('is-tuning');
+    renderSnowFrame();
   }
 
   function stopTuning(){
@@ -344,6 +397,9 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     if(tuningFadeTimer) clearTimeout(tuningFadeTimer);
     tuningTimer=0;
     tuningFadeTimer=0;
+    if(snowFrame) cancelAnimationFrame(snowFrame);
+    snowFrame=0;
+    if(logoStage) logoStage.classList.remove('is-tuning');
     if(tuningNodes){
       const nodes=tuningNodes;
       tuningNodes=null;
@@ -403,6 +459,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     tuningStartTime=performance.now();
     noise.start();
     oscillator.start();
+    startTuningVisual();
     return true;
   }
 
