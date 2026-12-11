@@ -142,6 +142,11 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   let frequencyData=null;
   let floatFrequencyData=null;
   let outputGain=null;
+  let tuningNodes=null;
+  let tuningStartTime=0;
+  let tuningTimer=0;
+  let tuningFadeTimer=0;
+  let streamFade=1;
   let visualizerFrame=0;
   let isPlaying=false;
   let hasStarted=false;
@@ -306,7 +311,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     if(analyser) return;
     const AudioContext=window.AudioContext||window.webkitAudioContext;
     if(!AudioContext) return;
-    audioContext=new AudioContext();
+    if(!audioContext) audioContext=new AudioContext();
     analyser=audioContext.createAnalyser();
     analyser.fftSize=1024;
     analyser.minDecibels=-100;
@@ -323,6 +328,98 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     bars.forEach(function(bar){bar.classList.remove('is-neutral')});
     vizMode='element';
     vizLog('element tap active');
+  }
+
+  function applyPlayerVolume(){
+    const target=muteDebugAudio?0:Number(volume.value);
+    if(outputGain) outputGain.gain.value=target*streamFade;
+    else audio.volume=target*streamFade;
+    if(tuningNodes){
+      tuningNodes.gain.gain.value=Math.min(0.12,target*0.18)*(1-streamFade);
+    }
+  }
+
+  function stopTuning(){
+    if(tuningTimer) clearTimeout(tuningTimer);
+    if(tuningFadeTimer) clearTimeout(tuningFadeTimer);
+    tuningTimer=0;
+    tuningFadeTimer=0;
+    if(tuningNodes){
+      const nodes=tuningNodes;
+      tuningNodes=null;
+      nodes.noise.stop();
+      nodes.oscillator.stop();
+      nodes.noise.disconnect();
+      nodes.oscillator.disconnect();
+      nodes.filter.disconnect();
+      nodes.carrierGain.disconnect();
+      nodes.gain.disconnect();
+    }
+    streamFade=1;
+    applyPlayerVolume();
+  }
+
+  function startTuning(){
+    const AudioContext=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContext) return false;
+    if(!audioContext) audioContext=new AudioContext();
+    const ctx=audioContext;
+    const sampleRate=ctx.sampleRate;
+    const buffer=ctx.createBuffer(1,Math.floor(sampleRate*3),sampleRate);
+    const samples=buffer.getChannelData(0);
+    let lastNoise=0;
+    for(let i=0;i<samples.length;i++){
+      const white=Math.random()*2-1;
+      const crackle=Math.random()<0.003?(Math.random()*2-1)*2.2:0;
+      lastNoise=lastNoise*0.88+white*0.12+crackle;
+      samples[i]=Math.max(-1,Math.min(1,lastNoise));
+    }
+    const noise=ctx.createBufferSource();
+    noise.buffer=buffer;
+    noise.loop=true;
+    const filter=ctx.createBiquadFilter();
+    filter.type='bandpass';
+    filter.Q.value=2.8;
+    const now=ctx.currentTime;
+    filter.frequency.setValueAtTime(1200,now);
+    filter.frequency.linearRampToValueAtTime(700,now+0.4);
+    filter.frequency.linearRampToValueAtTime(1600,now+1.1);
+    filter.frequency.linearRampToValueAtTime(950,now+2);
+    const oscillator=ctx.createOscillator();
+    oscillator.type='sine';
+    oscillator.frequency.setValueAtTime(1600,now);
+    oscillator.frequency.exponentialRampToValueAtTime(320,now+0.6);
+    oscillator.frequency.linearRampToValueAtTime(110,now+1.6);
+    const carrierGain=ctx.createGain();
+    carrierGain.gain.setValueAtTime(0.022,now);
+    carrierGain.gain.exponentialRampToValueAtTime(0.0001,now+1.6);
+    const gain=ctx.createGain();
+    noise.connect(filter).connect(gain);
+    oscillator.connect(carrierGain).connect(gain);
+    gain.connect(ctx.destination);
+    tuningNodes={noise:noise,oscillator:oscillator,filter:filter,carrierGain:carrierGain,gain:gain};
+    streamFade=0;
+    applyPlayerVolume();
+    tuningStartTime=performance.now();
+    noise.start();
+    oscillator.start();
+    return true;
+  }
+
+  function crossfadeTuning(){
+    if(!tuningNodes || tuningTimer || tuningFadeTimer) return;
+    const delay=Math.max(0,600-(performance.now()-tuningStartTime));
+    tuningTimer=window.setTimeout(function(){
+      tuningTimer=0;
+      const start=performance.now();
+      function fade(){
+        streamFade=Math.min(1,(performance.now()-start)/2400);
+        applyPlayerVolume();
+        if(streamFade<1) tuningFadeTimer=window.setTimeout(fade,40);
+        else stopTuning();
+      }
+      tuningFadeTimer=window.setTimeout(fade,40);
+    },delay);
   }
 
   function updateSpectrumDisplay(features,spectrum){
@@ -815,6 +912,12 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
           vizLog('setup FAILED: '+(error&&error.message?error.message:String(error)));
         }
       }
+      try{
+        startTuning();
+      }catch(error){
+        console.warn('Radio tuning sound unavailable:',error);
+        stopTuning();
+      }
       if(audioContext && audioContext.state==='suspended') await audioContext.resume();
       vizLog('play ctx:'+(audioContext?audioContext.state:'none')+' analyser:'+!!analyser);
       silentFrames=0;
@@ -822,6 +925,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
       await audio.play();
       if(analyser && !visualizerFrame) visualizerFrame=requestAnimationFrame(drawEqualizer);
     }catch(error){
+      stopTuning();
       if(forceServerLevelsDebug&&wsSocket){
         status.textContent='SERVER-LEVELS AKTIV';
         setActive(true);
@@ -841,8 +945,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   });
 
   volume.addEventListener('input',function(){
-    if(outputGain) outputGain.gain.value=muteDebugAudio?0:Number(volume.value);
-    else audio.volume=muteDebugAudio?0:Number(volume.value);
+    applyPlayerVolume();
   });
 
   audio.addEventListener('playing',function(){
@@ -850,6 +953,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     isPlaying=true;
     setActive(true);
     status.textContent='ON AIR';
+    crossfadeTuning();
     /* iOS Safari keeps the AudioContext suspended even after a user gesture;
        resume it whenever playback actually starts. */
     if(audioContext && audioContext.state==='suspended'){audioContext.resume().catch(function(){})}
@@ -857,6 +961,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   });
 
   audio.addEventListener('pause',function(){
+    stopTuning();
     if(forceServerLevelsDebug&&wsSocket){
       isPlaying=true;
       window.doomsdayAudioSignal.playing=true;
@@ -875,6 +980,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
 
   audio.addEventListener('waiting',function(){status.textContent='PUFFERE SIGNAL...'});
   audio.addEventListener('error',function(){
+    stopTuning();
     if(forceServerLevelsDebug&&wsSocket){
       isPlaying=true;
       window.doomsdayAudioSignal.playing=true;
