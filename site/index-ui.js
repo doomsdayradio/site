@@ -342,6 +342,8 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
      klickfrei ein- und ausschalten lässt. Nur im Element-Tap verfügbar. */
   const tubeButton=document.getElementById('tube-toggle');
   const TUBE_WET_LEVEL=0.9;
+  const TUBE_BASS_DRIVE=1.2;  /* Zusatz-Zerrung bei Bass */
+  const TUBE_BASS_SAG=0.45;   /* Pegeleinbruch bei Bass */
   let tubeOn=false;
   try{tubeOn=localStorage.getItem('ddTubeFilter')==='1'}catch(error){}
   /* ?tube=1 (oder on/true) schaltet ihn ein, ?tube=0 (off/false) aus. Die URL
@@ -388,10 +390,33 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     tubeWet.gain.value=tubeOn?TUBE_WET_LEVEL:0;
     tubeDry=ctx.createGain();
     tubeDry.gain.value=tubeOn?0:1;
+    /* Netzteil-Einbruch: Die Bassenergie (Tiefpass, Gleichrichter, Glättung)
+       steuert zwei Parameter. Sie erhöht die Aussteuerung der Sättigung
+       (mehr Zerrung) und senkt den Pegel (Signal "bricht ein"). */
+    const driveStage=ctx.createGain();
+    driveStage.gain.value=1;
+    const sagStage=ctx.createGain();
+    sagStage.gain.value=1;
+    const bassSense=ctx.createBiquadFilter();
+    bassSense.type='lowpass';bassSense.frequency.value=140;bassSense.Q.value=0.7;
+    const rectifier=ctx.createWaveShaper();
+    rectifier.curve=new Float32Array([1,0.5,0,0.5,1]);
+    const envelope=ctx.createBiquadFilter();
+    envelope.type='lowpass';envelope.frequency.value=9;envelope.Q.value=0.5;
+    const driveAmount=ctx.createGain();
+    driveAmount.gain.value=TUBE_BASS_DRIVE;
+    const sagAmount=ctx.createGain();
+    sagAmount.gain.value=-TUBE_BASS_SAG;
+    source.connect(bassSense);
+    bassSense.connect(rectifier);rectifier.connect(envelope);
+    envelope.connect(driveAmount).connect(driveStage.gain);
+    envelope.connect(sagAmount).connect(sagStage.gain);
     source.connect(tubeDry).connect(outputGain);
     source.connect(highpass);
-    highpass.connect(warmth);warmth.connect(body);body.connect(shaper);
-    shaper.connect(lowpass);lowpass.connect(tubeWet).connect(outputGain);
+    highpass.connect(warmth);warmth.connect(body);body.connect(driveStage);
+    driveStage.connect(shaper);
+    shaper.connect(lowpass);lowpass.connect(sagStage);
+    sagStage.connect(tubeWet).connect(outputGain);
   }
 
   if(tubeButton){
