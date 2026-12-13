@@ -143,6 +143,8 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   let frequencyData=null;
   let floatFrequencyData=null;
   let outputGain=null;
+  let tubeDry=null;
+  let tubeWet=null;
   let tuningNodes=null;
   let tuningStartTime=0;
   let tuningTimer=0;
@@ -327,11 +329,80 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     outputGain=audioContext.createGain();
     outputGain.gain.value=muteDebugAudio?0:Number(volume.value);
     source.connect(analyser);
-    source.connect(outputGain).connect(audioContext.destination);
+    outputGain.connect(audioContext.destination);
+    buildTubeFilter(source);
     audio.volume=1;
     bars.forEach(function(bar){bar.classList.remove('is-neutral')});
     vizMode='element';
     vizLog('element tap active');
+  }
+
+  /* Röhrenradio-Filter: Bandbegrenzung, Wärme im Tiefmittenbereich, weiche
+     Sättigung. Läuft parallel zum Direktsignal (Dry/Wet), damit er sich
+     klickfrei ein- und ausschalten lässt. Nur im Element-Tap verfügbar. */
+  const tubeButton=document.getElementById('tube-toggle');
+  const TUBE_WET_LEVEL=0.9;
+  let tubeOn=false;
+  try{tubeOn=localStorage.getItem('ddTubeFilter')==='1'}catch(error){}
+  /* ?tube=1 (oder on/true) schaltet ihn ein, ?tube=0 (off/false) aus. Die URL
+     schlägt den gespeicherten Wert, wird aber nicht gespeichert. */
+  if(urlParams.has('tube')){
+    const tubeParam=urlParams.get('tube').toLowerCase();
+    if(tubeParam===''||['1','on','true','an'].indexOf(tubeParam)!==-1) tubeOn=true;
+    else if(['0','off','false','aus'].indexOf(tubeParam)!==-1) tubeOn=false;
+  }
+
+  function renderTubeButton(){
+    if(!tubeButton) return;
+    tubeButton.setAttribute('aria-pressed',tubeOn?'true':'false');
+    tubeButton.textContent=tubeOn?'RÖHRENSOUND: AN':'RÖHRENSOUND: AUS';
+  }
+
+  function applyTubeFilter(){
+    if(!tubeDry||!tubeWet) return;
+    const now=audioContext.currentTime;
+    tubeDry.gain.setTargetAtTime(tubeOn?0:1,now,0.03);
+    tubeWet.gain.setTargetAtTime(tubeOn?TUBE_WET_LEVEL:0,now,0.03);
+  }
+
+  function buildTubeFilter(source){
+    const ctx=audioContext;
+    const highpass=ctx.createBiquadFilter();
+    highpass.type='highpass';highpass.frequency.value=70;highpass.Q.value=0.7;
+    const warmth=ctx.createBiquadFilter();
+    warmth.type='lowshelf';warmth.frequency.value=180;warmth.gain.value=5;
+    const body=ctx.createBiquadFilter();
+    body.type='peaking';body.frequency.value=900;body.Q.value=0.8;body.gain.value=2;
+    const shaper=ctx.createWaveShaper();
+    const drive=1.8;
+    const curve=new Float32Array(2048);
+    for(let index=0;index<curve.length;index++){
+      const x=index*2/(curve.length-1)-1;
+      curve[index]=Math.tanh(drive*x)/Math.tanh(drive);
+    }
+    shaper.curve=curve;
+    shaper.oversample='2x';
+    const lowpass=ctx.createBiquadFilter();
+    lowpass.type='lowpass';lowpass.frequency.value=5800;lowpass.Q.value=0.7;
+    tubeWet=ctx.createGain();
+    tubeWet.gain.value=tubeOn?TUBE_WET_LEVEL:0;
+    tubeDry=ctx.createGain();
+    tubeDry.gain.value=tubeOn?0:1;
+    source.connect(tubeDry).connect(outputGain);
+    source.connect(highpass);
+    highpass.connect(warmth);warmth.connect(body);body.connect(shaper);
+    shaper.connect(lowpass);lowpass.connect(tubeWet).connect(outputGain);
+  }
+
+  if(tubeButton){
+    if(!canAnalyzeAudio) tubeButton.hidden=true;
+    renderTubeButton();
+    tubeButton.addEventListener('click',function(){
+      tubeOn=!tubeOn;
+      try{localStorage.setItem('ddTubeFilter',tubeOn?'1':'0')}catch(error){}
+      renderTubeButton();
+      applyTubeFilter();
+    });
   }
 
   function applyPlayerVolume(){
