@@ -342,11 +342,12 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
      klickfrei ein- und ausschalten lässt. Nur im Element-Tap verfügbar. */
   const tubeButton=document.getElementById('tube-toggle');
   const TUBE_WET_LEVEL=0.9;
-  const TUBE_BASS_DRIVE=1.2;  /* Zusatz-Zerrung bei Bass */
-  const TUBE_BASS_SAG=0.45;   /* Pegeleinbruch bei Bass */
-  const TUBE_HISS_LEVEL=0.004;  /* Grundrauschen */
-  const TUBE_HUM_LEVEL=0.0035;  /* Netzbrummen (50 Hz + Oberwellen) */
+  const TUBE_BASS_DRIVE=0.25;  /* Zusatz-Zerrung bei Bass */
+  const TUBE_BASS_SAG=0.12;   /* Pegeleinbruch bei Bass */
+  const TUBE_HISS_LEVEL=0.0025;  /* Grundrauschen */
+  const TUBE_HUM_LEVEL=0.002;  /* Netzbrummen (50 Hz + Oberwellen) */
   const TUBE_WARMUP_SECONDS=2.2;
+  const TUBE_LOWPASS_HZ=8000;  /* Höhenbegrenzung */
   let tubeOn=false;
   let tubeParts=null;
   try{tubeOn=localStorage.getItem('ddTubeFilter')==='1'}catch(error){}
@@ -387,8 +388,8 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     const now=audioContext.currentTime;
     const lowpass=tubeParts.lowpass;
     lowpass.frequency.cancelScheduledValues(now);
-    lowpass.frequency.setValueAtTime(1100,now);
-    lowpass.frequency.exponentialRampToValueAtTime(5800,now+TUBE_WARMUP_SECONDS);
+    lowpass.frequency.setValueAtTime(2000,now);
+    lowpass.frequency.exponentialRampToValueAtTime(TUBE_LOWPASS_HZ,now+TUBE_WARMUP_SECONDS);
     tubeWet.gain.cancelScheduledValues(now);
     tubeWet.gain.setValueAtTime(TUBE_WET_LEVEL*0.35,now);
     tubeWet.gain.linearRampToValueAtTime(TUBE_WET_LEVEL,now+TUBE_WARMUP_SECONDS*0.8);
@@ -406,11 +407,11 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     const highpass=ctx.createBiquadFilter();
     highpass.type='highpass';highpass.frequency.value=70;highpass.Q.value=0.7;
     const warmth=ctx.createBiquadFilter();
-    warmth.type='lowshelf';warmth.frequency.value=180;warmth.gain.value=5;
+    warmth.type='lowshelf';warmth.frequency.value=180;warmth.gain.value=2.5;
     const body=ctx.createBiquadFilter();
-    body.type='peaking';body.frequency.value=900;body.Q.value=0.8;body.gain.value=2;
+    body.type='peaking';body.frequency.value=900;body.Q.value=0.8;body.gain.value=1;
     const shaper=ctx.createWaveShaper();
-    const drive=1.8;
+    const drive=1.2;
     const curve=new Float32Array(2048);
     for(let index=0;index<curve.length;index++){
       const x=index*2/(curve.length-1)-1;
@@ -419,7 +420,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     shaper.curve=curve;
     shaper.oversample='2x';
     const lowpass=ctx.createBiquadFilter();
-    lowpass.type='lowpass';lowpass.frequency.value=5800;lowpass.Q.value=0.7;
+    lowpass.type='lowpass';lowpass.frequency.value=TUBE_LOWPASS_HZ;lowpass.Q.value=0.7;
     tubeWet=ctx.createGain();
     tubeWet.gain.value=tubeOn?TUBE_WET_LEVEL:0;
     tubeDry=ctx.createGain();
@@ -489,7 +490,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
       lfo.start();
     }
     drift(0.11,1.2,body.gain);
-    drift(0.047,350,lowpass.frequency);
+    drift(0.047,250,lowpass.frequency);
     drift(0.083,0.03,sagStage.gain);
 
     tubeParts={lowpass:lowpass,ambience:ambience,noiseBuffer:noiseBuffer};
