@@ -347,7 +347,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   const TUBE_HISS_LEVEL=0.0025;  /* Grundrauschen */
   const TUBE_HUM_LEVEL=0.004;  /* Netzbrummen (50 Hz + Oberwellen) */
   const TUBE_WARMUP_SECONDS=2.2;
-  const TUBE_LOWPASS_HZ=8000;  /* Höhenbegrenzung */
+  const TUBE_LOWPASS_HZ=7000;  /* Höhenbegrenzung */
   let tubeOn=false;
   let tubeParts=null;
   try{tubeOn=localStorage.getItem('ddTubeFilter')==='1'}catch(error){}
@@ -407,9 +407,9 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     const highpass=ctx.createBiquadFilter();
     highpass.type='highpass';highpass.frequency.value=70;highpass.Q.value=0.7;
     const warmth=ctx.createBiquadFilter();
-    warmth.type='lowshelf';warmth.frequency.value=180;warmth.gain.value=2.5;
+    warmth.type='lowshelf';warmth.frequency.value=180;warmth.gain.value=4;
     const body=ctx.createBiquadFilter();
-    body.type='peaking';body.frequency.value=900;body.Q.value=0.8;body.gain.value=1;
+    body.type='peaking';body.frequency.value=900;body.Q.value=0.8;body.gain.value=1.5;
     const shaper=ctx.createWaveShaper();
     const drive=1.2;
     const curve=new Float32Array(2048);
