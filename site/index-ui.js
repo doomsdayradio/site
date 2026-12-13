@@ -344,7 +344,11 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   const TUBE_WET_LEVEL=0.9;
   const TUBE_BASS_DRIVE=1.2;  /* Zusatz-Zerrung bei Bass */
   const TUBE_BASS_SAG=0.45;   /* Pegeleinbruch bei Bass */
+  const TUBE_HISS_LEVEL=0.004;  /* Grundrauschen */
+  const TUBE_HUM_LEVEL=0.0035;  /* Netzbrummen (50 Hz + Oberwellen) */
+  const TUBE_WARMUP_SECONDS=2.2;
   let tubeOn=false;
+  let tubeParts=null;
   try{tubeOn=localStorage.getItem('ddTubeFilter')==='1'}catch(error){}
   /* ?tube=1 (oder on/true) schaltet ihn ein, ?tube=0 (off/false) aus. Die URL
      schlägt den gespeicherten Wert, wird aber nicht gespeichert. */
@@ -365,8 +369,36 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   function applyTubeFilter(){
     if(!tubeDry||!tubeWet) return;
     const now=audioContext.currentTime;
+    tubeDry.gain.cancelScheduledValues(now);
+    tubeWet.gain.cancelScheduledValues(now);
     tubeDry.gain.setTargetAtTime(tubeOn?0:1,now,0.03);
     tubeWet.gain.setTargetAtTime(tubeOn?TUBE_WET_LEVEL:0,now,0.03);
+    if(tubeParts){
+      tubeParts.ambience.gain.cancelScheduledValues(now);
+      tubeParts.ambience.gain.setTargetAtTime(tubeOn?1:0,now,0.3);
+    }
+    if(tubeOn) tubeWarmUp();
+  }
+
+  /* Aufwärmen: Der Klang öffnet sich über ein paar Sekunden von dumpf und
+     leise zum vollen Röhrensound, dazu ein leises Einschaltknacken. */
+  function tubeWarmUp(){
+    if(!tubeParts) return;
+    const now=audioContext.currentTime;
+    const lowpass=tubeParts.lowpass;
+    lowpass.frequency.cancelScheduledValues(now);
+    lowpass.frequency.setValueAtTime(1100,now);
+    lowpass.frequency.exponentialRampToValueAtTime(5800,now+TUBE_WARMUP_SECONDS);
+    tubeWet.gain.cancelScheduledValues(now);
+    tubeWet.gain.setValueAtTime(TUBE_WET_LEVEL*0.35,now);
+    tubeWet.gain.linearRampToValueAtTime(TUBE_WET_LEVEL,now+TUBE_WARMUP_SECONDS*0.8);
+    const click=audioContext.createBufferSource();
+    click.buffer=tubeParts.noiseBuffer;
+    const clickGain=audioContext.createGain();
+    clickGain.gain.setValueAtTime(0.05,now);
+    clickGain.gain.exponentialRampToValueAtTime(0.0001,now+0.06);
+    click.connect(clickGain).connect(outputGain);
+    click.start(now,0,0.07);
   }
 
   function buildTubeFilter(source){
@@ -419,6 +451,49 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
     driveStage.connect(shaper);
     shaper.connect(lowpass);lowpass.connect(sagStage);
     sagStage.connect(tubeWet).connect(outputGain);
+
+    /* Grundrauschen und Netzbrummen, nur im Röhrenmodus hörbar. */
+    const ambience=ctx.createGain();
+    ambience.gain.value=tubeOn?1:0;
+    ambience.connect(outputGain);
+    const noiseBuffer=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate);
+    const noiseData=noiseBuffer.getChannelData(0);
+    for(let index=0;index<noiseData.length;index++) noiseData[index]=Math.random()*2-1;
+    const hiss=ctx.createBufferSource();
+    hiss.buffer=noiseBuffer;hiss.loop=true;
+    const hissLow=ctx.createBiquadFilter();
+    hissLow.type='lowpass';hissLow.frequency.value=3200;
+    const hissHigh=ctx.createBiquadFilter();
+    hissHigh.type='highpass';hissHigh.frequency.value=400;
+    const hissGain=ctx.createGain();
+    hissGain.gain.value=TUBE_HISS_LEVEL;
+    hiss.connect(hissLow);hissLow.connect(hissHigh);hissHigh.connect(hissGain).connect(ambience);
+    hiss.start();
+    [[50,1],[100,0.6],[150,0.35]].forEach(function(partial){
+      const oscillator=ctx.createOscillator();
+      oscillator.type='sine';oscillator.frequency.value=partial[0];
+      const humGain=ctx.createGain();
+      humGain.gain.value=TUBE_HUM_LEVEL*partial[1];
+      oscillator.connect(humGain).connect(ambience);
+      oscillator.start();
+    });
+
+    /* Langsames Wandern: zwei sehr langsame Schwingungen bewegen Mittenpegel,
+       Höhenbegrenzung und Gesamtpegel um winzige Beträge. */
+    function drift(rate,depth,param){
+      const lfo=ctx.createOscillator();
+      lfo.type='sine';lfo.frequency.value=rate;
+      const amount=ctx.createGain();
+      amount.gain.value=depth;
+      lfo.connect(amount).connect(param);
+      lfo.start();
+    }
+    drift(0.11,1.2,body.gain);
+    drift(0.047,350,lowpass.frequency);
+    drift(0.083,0.03,sagStage.gain);
+
+    tubeParts={lowpass:lowpass,ambience:ambience,noiseBuffer:noiseBuffer};
+    if(tubeOn) tubeWarmUp();
   }
 
   if(tubeButton){
