@@ -455,17 +455,20 @@ canvas#dust{position:fixed;inset:0;z-index:1;pointer-events:none}
 
 .tube-toggle{
   justify-self:start;
-  padding:0.45rem 0.7rem;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:0.3rem;
   background:transparent;
-  color:rgba(240,186,146,0.74);
-  border:1px solid rgba(255,157,47,0.35);
-  border-radius:3px;
-  font:0.68rem/1 var(--ddd-font-mono,"Share Tech Mono",monospace);
-  letter-spacing:0.16em;
+  color:rgba(240,186,146,0.45);
+  border:0;
+  border-radius:4px;
   cursor:pointer;
+  transition:color 0.2s ease,filter 0.2s ease;
 }
+.tube-toggle:hover{color:rgba(240,186,146,0.8)}
 .tube-toggle[hidden]{display:none}
-.tube-toggle[aria-pressed="true"]{color:#d1ff45;border-color:#d1ff45;text-shadow:0 0 8px rgba(209,255,69,0.5)}
+.tube-toggle[aria-pressed="true"]{color:#ff9d2f;filter:drop-shadow(0 0 5px rgba(255,157,47,0.55))}
 
 @keyframes logo-float{
   0%,100%{transform:translateY(0)}

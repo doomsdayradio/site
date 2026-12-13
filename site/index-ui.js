@@ -357,7 +357,9 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   function renderTubeButton(){
     if(!tubeButton) return;
     tubeButton.setAttribute('aria-pressed',tubeOn?'true':'false');
-    tubeButton.textContent=tubeOn?'RÖHRENSOUND: AN':'RÖHRENSOUND: AUS';
+    const label=tubeOn?'Röhrensound an':'Röhrensound aus';
+    tubeButton.setAttribute('aria-label',label);
+    tubeButton.title=label;
   }
 
   function applyTubeFilter(){
