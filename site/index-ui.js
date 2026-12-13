@@ -345,7 +345,7 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
   const TUBE_BASS_DRIVE=0.25;  /* Zusatz-Zerrung bei Bass */
   const TUBE_BASS_SAG=0.12;   /* Pegeleinbruch bei Bass */
   const TUBE_HISS_LEVEL=0.0025;  /* Grundrauschen */
-  const TUBE_HUM_LEVEL=0.002;  /* Netzbrummen (50 Hz + Oberwellen) */
+  const TUBE_HUM_LEVEL=0.004;  /* Netzbrummen (50 Hz + Oberwellen) */
   const TUBE_WARMUP_SECONDS=2.2;
   const TUBE_LOWPASS_HZ=8000;  /* Höhenbegrenzung */
   let tubeOn=false;
@@ -489,9 +489,9 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
       lfo.connect(amount).connect(param);
       lfo.start();
     }
-    drift(0.11,1.2,body.gain);
-    drift(0.047,250,lowpass.frequency);
-    drift(0.083,0.03,sagStage.gain);
+    drift(0.11,2.5,body.gain);
+    drift(0.047,700,lowpass.frequency);
+    drift(0.083,0.07,sagStage.gain);
 
     tubeParts={lowpass:lowpass,ambience:ambience,noiseBuffer:noiseBuffer};
     if(tubeOn) tubeWarmUp();
