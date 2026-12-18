@@ -3218,3 +3218,24 @@ h6 { font-size: clamp(0.78rem, 1.2vw, 0.92rem); color: var(--ddd-color-heading-6
       }
     }
 }
+
+/* Timeline als Netzplan: Bahnen, Zeitalter-Farben, Karten.
+   Gilt nur innerhalb von .timeline-app. Die Seite setzt keine eigenen Stile. */
+@scope (.timeline-app) {
+  .netz-board { position: relative; margin: 0 0 14px; border: 2px solid var(--bezel-hi); border-radius: var(--panel-radius); background: rgba(10, 6, 4, .55); overflow: hidden; }
+  .netz-board svg { display: block; width: 100%; user-select: none; -webkit-user-select: none; font-family: var(--mono-font); font-size: 12px; }
+  #svg { touch-action: none; cursor: grab; }
+  #svg.drag { cursor: grabbing; }
+  #mini { height: 54px; cursor: pointer; border-top: 1px solid var(--line); }
+  .st { cursor: pointer; }
+  .st:hover circle { filter: brightness(1.35); }
+  .netz-hint { color: var(--muted); font: 12px var(--mono-font); margin: 6px 2px 12px; }
+  .netz-cards { display: grid; gap: 14px; }
+  .netz-cards .module-card-body { display: block; padding: 18px 24px; }
+  .netz-cards h2 { margin: 0 0 8px; font: 400 1.4rem var(--title-font); letter-spacing: .04em; color: var(--ddd-color-heading-1); }
+  .netz-cards p { margin: 0; line-height: 1.55; color: var(--text); }
+  .netz-cards a { color: var(--ddd-color-signal); }
+  .netz-cards .module-card-footer em { color: var(--muted); font-style: normal; }
+  .toolbar.netz-tools { grid-template-columns: 1fr; }
+  .netz-tools .toolbar-group { flex-wrap: wrap; }
+}
