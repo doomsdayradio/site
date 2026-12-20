@@ -1262,12 +1262,13 @@ document.documentElement.style.setProperty('--audio-glow-outer-r','0px');
 /* live clock */
 (function tick(){
   const d=new Date();
+  const year=d.getFullYear()+195;
   const month=String(d.getMonth()+1).padStart(2,'0');
-  const day=String(d.getDate()).padStart(2,'0');
+  const day=String(Math.min(d.getDate(),new Date(year,d.getMonth()+1,0).getDate())).padStart(2,'0');
   const h=String(d.getHours()).padStart(2,'0');
   const m=String(d.getMinutes()).padStart(2,'0');
   const s=String(d.getSeconds()).padStart(2,'0');
-  document.getElementById('clock').textContent='2222-'+month+'-'+day+' '+h+':'+m+':'+s;
+  document.getElementById('clock').textContent=year+'-'+month+'-'+day+' '+h+':'+m+':'+s;
   setTimeout(tick,1000);
 })();
 
